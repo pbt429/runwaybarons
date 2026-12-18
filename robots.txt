@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://runwaybarons.com/sitemap.xml
