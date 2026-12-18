@@ -1615,7 +1615,7 @@ function store(k, v) { try { if (v === undefined) return localStorage.getItem(k)
 // ----- frame -----
 function renderStatus() {
   var el = $('status');
-  if (!S || UI.panel === 'setup') { el.innerHTML = '<li>Airline management, 1955 to 2035</li>'; return; }
+  if (!S || UI.panel === 'setup') { el.innerHTML = '<li>Airline management, 1955 to 2035</li><li>A Sound Force Games title</li>'; return; }
   var al = human();
   el.innerHTML = '<li aria-hidden="true">' + logoSvg(al) + '</li>' + (isHotSeat() ? '<li><span class="k">Player</span> ' + (playerList().indexOf(S.cur) + 1) + ' of ' + playerList().length + '</li>' : '') + '<li><span class="k">Airline</span> ' + esc(al.name) + '</li><li><span class="k">Date</span> ' + dateLabel() + '</li><li><span class="k">Cash</span> <span class="num' + (al.cash < 0 ? ' bad' : '') + '">' + money(al.cash) + '</span></li>' + (al.loan > 0 ? '<li><span class="k">Loan</span> <span class="num">' + money(al.loan) + '</span></li>' : '');
 }
