@@ -7,6 +7,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@500&display=swap">
 <style>
+.ctl-toggle{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}.ctl-toggle::after{content:' (hide)' / '';font-size:.7em;font-weight:400}.ctl-toggle[aria-expanded=false]::after{content:' (show)' / ''}
 /* Layout: an airport departure board header over a calm, high contrast signage page; one column, wide tables scroll in place */
 :root {
   --bg: #eef1f5; --surface: #ffffff; --ink: #0b1220; --muted: #46536a; --line: #c4ccd8;
@@ -162,7 +163,7 @@ figure.scene.takeoff { max-width: none; border-width: 2px }
 <header class="board"><div class="wrap"><h1>Runway Barons</h1><ul class="status" id="status" aria-label="Airline status"></ul></div></header>
 <nav id="menu" aria-label="Game menu" hidden></nav>
 <div class="wrap stage"><p id="announce" class="announce" role="status" aria-live="polite"></p><main id="main"></main></div>
-<footer><div class="wrap"><h2 id="controls-h">Controls</h2><ul>
+<footer><div class="wrap"><h2 id="controls-h"><button type="button" class="ctl-toggle" id="controls-toggle" data-act="controlstoggle" aria-expanded="true" aria-controls="controls-list">Controls</button></h2><ul id="controls-list">
 <li>Every screen starts with a heading. Use Tab, or B for buttons and H for headings with a screen reader.</li>
 <li>The game menu holds every screen. End quarter flies your routes for three months.</li>
 <li>Messages after each action are read out automatically. The route estimate is not read out while you type, so it never talks over your screen reader. Arrow down to the Estimate heading to read it.</li>
@@ -171,8 +172,9 @@ figure.scene.takeoff { max-width: none; border-width: 2px }
 <li>If you are about to make a costly move, your staff calls a meeting first. You can take their advice, go ahead anyway, or go back.</li>
 <li>Background sounds: a busy airport terminal on most screens, a hangar on the Fleet screen, and a quiet office on money and planning screens. They play softly under your screen reader and start after your first key press. Use the Background sounds button at the bottom of the page to turn them off.</li>
 <li>Your executives have their own voices. One speaks up when a meeting starts, your finance chief greets each new year, and an executive answers when you send them on a job. Turning sound effects off also turns the voices off.</li>
-<li>Each of your four executives can take one job a quarter. The Executives screen shows who is free.</li>
-<li>Use it or lose it: free slots left unused for a full year go back to the airport, but each hub keeps up to 4 free slots safe. The Slots screen shows how long you have.</li>
+<li>Each executive can take one job a quarter. You start with four and can hire up to eight on the Executives screen, which also shows who is free.</li>
+<li>The Controls heading is a button. Press it to hide this list once you know the game, and press it again to bring it back.</li>
+<li>Use it or lose it: free slots left unused for a full year go back to the airport. At your hubs the airport waits two years, and each hub keeps up to 4 free slots safe. The Slots screen shows how long you have.</li>
 <li>Slots you no longer need can be sold back to the airport for half price on the Slots screen.</li>
 <li>Sound effects play for takeoffs, deals, money and news. Use the Sound effects button and Volume list below to change them.</li>
 <li>Hot seat: up to 4 people can play on one device. Choose the number of players when you start a new game, and pass the device along when you press End quarter.</li>
@@ -181,7 +183,7 @@ figure.scene.takeoff { max-width: none; border-width: 2px }
 <li>Charter airlines: buy shares to earn dividends, and own 51 percent to take one over with its planes and slots.</li>
 <li>Pictures for sighted players: every screen has its own background picture, such as an airport for the Overview, a hangar for Fleet and a bank building for the Bank. Your plane rolls down the runway and takes off when your airline starts. Other pictures show new planes towed into the hangar, a meeting room for staff meetings, and black and red money lines on the reports. Screen readers skip the pictures, because the same facts are in the text and tables.</li>
 <li>On a phone or tablet, tap buttons and fields as usual.</li>
-</ul><div class="soundbar"><button type="button" id="sound-toggle" data-act="soundtoggle" aria-pressed="true">Sound effects: on</button> <button type="button" id="amb-toggle" data-act="ambtoggle" aria-pressed="true">Background sounds: on</button> <label for="sound-vol">Volume</label> <select id="sound-vol"><option value="0.25">Low</option><option value="0.6">Medium</option><option value="1">High</option></select> <button type="button" data-act="soundtest" id="sound-test">Play a test sound</button></div><p class="hint" id="gs-ver">Runway Barons version 5.1</p></div></footer>
+</ul><div class="soundbar"><button type="button" id="sound-toggle" data-act="soundtoggle" aria-pressed="true">Sound effects: on</button> <button type="button" id="amb-toggle" data-act="ambtoggle" aria-pressed="true">Background sounds: on</button> <label for="sound-vol">Volume</label> <select id="sound-vol"><option value="0.25">Low</option><option value="0.6">Medium</option><option value="1">High</option></select> <button type="button" data-act="soundtest" id="sound-test">Play a test sound</button></div><p class="hint" id="gs-ver">Runway Barons version 5.2</p></div></footer>
 <script>
 // ===== RUNWAY BARONS ENGINE =====
 var REGIONS = { N: 'North America', L: 'Latin America', E: 'Europe', A: 'Africa', M: 'Middle East and South Asia', S: 'East Asia', O: 'Oceania' };
@@ -311,6 +313,8 @@ var MAX_AIRLINES = 8;  // players plus computer rivals
 // how many airlines are in this game, and how the goals adjust to it
 function fieldSize() { return S.fieldSize || S.airlines.length; }
 var SLOT_GRACE = 4;    // quarters a slot can sit unused before the airport takes it back
+var SLOT_GRACE_HUB = 8; // at your hubs the airport waits two years
+function slotGrace(al, c) { return isHub(al, c) ? SLOT_GRACE_HUB : SLOT_GRACE; }
 var SLOT_CUSHION = 4;  // free slots at each hub that are never taken back
 function slotsAtRisk(al, c) { return Math.max(0, freeSlots(al, c) - (isHub(al, c) ? SLOT_CUSHION : 0)); }
 
@@ -407,6 +411,26 @@ function buyRuleText(al, y) {
 // ===== Executives, budgets and ventures =====
 var EXEC_TEMPLATE = [['Margaret Hale', 'finance', 'Finance'], ['Luis Ortega', 'ops', 'Operations'], ['Priya Nair', 'sales', 'Sales'], ['Tom Becker', 'fleet', 'Fleet']];
 // each hot seat player gets their own team
+var MAX_EXECS = 8;
+var HIRE_POOL = [['Nadia Farouk', 'Operations'], ['Owen Gallagher', 'Sales'], ['Mei Lin Zhao', 'Finance'], ['Carlos Mendes', 'Fleet'], ['Ingrid Solberg', 'Operations'], ['Kwame Asante', 'Sales'], ['Rachel Stern', 'Finance'], ['Viktor Novak', 'Fleet'], ['Lucia Romano', 'Operations'], ['James Whitaker', 'Sales'], ['Aiko Tanaka', 'Finance'], ['Diego Alvarez', 'Fleet']];
+var AREA_OF = { Finance: 'finance', Operations: 'ops', Sales: 'sales', Fleet: 'fleet' };
+function hireFee(y) { return Math.round(idx(y) * 400000 / 1000) * 1000; }
+function execPay(y) { return Math.round(idx(y) * 60000 / 1000) * 1000; }
+function extraExecs(al) { return al.human ? Math.max(0, (al.execs || []).length - 4) : 0; }
+function hireExec(al, title) {
+  var y = yf(), area = AREA_OF[title];
+  if (!area) return { ok: false, msg: 'Choose an area for the new executive.' };
+  if (al.execs.length >= MAX_EXECS) return { ok: false, msg: 'Your board is full. An airline can have up to ' + MAX_EXECS + ' executives.' };
+  var fee = hireFee(y);
+  if (al.cash < fee) return { ok: false, msg: 'Hiring costs ' + money(fee) + ' and you have ' + money(al.cash) + '.' };
+  var taken = al.execs.map(function (x) { return x.name; });
+  var pick = HIRE_POOL.filter(function (p) { return p[1] === title && taken.indexOf(p[0]) < 0; })[0] || HIRE_POOL.filter(function (p) { return taken.indexOf(p[0]) < 0; })[0];
+  var name = pick ? pick[0] : title + ' executive ' + (al.execs.length + 1);
+  al.cash -= fee;
+  al.execs.push({ name: name, area: area, title: title, skill: 4, busy: nowTurn() + 1, job: 'Settling in' });
+  al.qLog = al.qLog || []; al.qLog.push('Hired ' + name + ' to run ' + title + ' for ' + money(fee) + '.');
+  return { ok: true, msg: 'Hired ' + name + ' for ' + title + '. Hiring cost ' + money(fee) + ', and salary is ' + money(execPay(y)) + ' a quarter. ' + name + ' starts work next quarter.' };
+}
 var EXEC_SETS = [EXEC_TEMPLATE,
   [['Grace Okafor', 'finance', 'Finance'], ['Daniel Reyes', 'ops', 'Operations'], ['Sofia Lindqvist', 'sales', 'Sales'], ['Kenji Watanabe', 'fleet', 'Fleet']],
   [['Amara Mensah', 'finance', 'Finance'], ['Robert Klein', 'ops', 'Operations'], ['Elena Petrova', 'sales', 'Sales'], ['Samuel Ortiz', 'fleet', 'Fleet']],
@@ -1138,7 +1162,7 @@ function endQuarter() {
     if (fleetCount(al) > 0 && rand() < M.risk) { incident = true; al.rep = Math.max(0.5, (al.rep || 1) * 0.75); }
     else al.rep = Math.min(1, (al.rep || 1) + M.heal);
     if (incident) jobs.push((al.human ? 'One of your planes' : 'A ' + al.name + ' plane') + ' had a serious mechanical failure and made an emergency landing. Nobody was hurt, but travelers are nervous about flying ' + (al.human ? 'with you' : 'with them') + ' for a while.');
-    var overhead = idx(y) * (250000 + 150000 * al.hubs.length + 20000 * citiesServed(al));
+    var overhead = idx(y) * (250000 + 150000 * al.hubs.length + 20000 * citiesServed(al)) + extraExecs(al) * execPay(y);
     var interest = al.loan * 0.025;
     var levy = al.levy || 0; al.levy = 0;
     var dividends = CQ.divs[i] || 0;
@@ -1166,10 +1190,10 @@ function endQuarter() {
       var c = +k, free = slotsAtRisk(al, c);
       if (free <= 0) { delete al.slotIdle[c]; return; }
       al.slotIdle[c] = (al.slotIdle[c] || 0) + 1;
-      if (al.slotIdle[c] >= SLOT_GRACE) {
+      if (al.slotIdle[c] >= slotGrace(al, c)) {
         al.slots[c] -= free; if (al.slots[c] <= 0) delete al.slots[c];
         delete al.slotIdle[c];
-        if (al.last && al.last.jobs) al.last.jobs.push('The airport in ' + CITIES[c].name + ' took back ' + pl(free, 'unused slot') + ' after a full year without use.');
+        if (al.last && al.last.jobs) al.last.jobs.push('The airport in ' + CITIES[c].name + ' took back ' + pl(free, 'unused slot') + ' after ' + (isHub(al, c) ? 'two years' : 'a full year') + ' without use.');
       }
     });
   });
@@ -1462,6 +1486,11 @@ function sfx(name, delay) {
   try { var out = c.createGain(); out.gain.value = SFX.vol; out.connect(c.destination); SOUNDS[name](c, out, c.currentTime + 0.02 + (delay || 0)); } catch (e) {}
 }
 function setSound(on) { SFX.on = on; setTimeout(ambRefresh, 0); try { localStorage.setItem('gs-sound', on ? 'on' : 'off'); } catch (e) {} renderSoundBar(); if (on) sfx('chime'); announce('Sound effects ' + (on ? 'on' : 'off') + '.'); }
+function setControls(open) {
+  var l = $('controls-list'), b = $('controls-toggle'); if (!l || !b) return;
+  l.hidden = !open; b.setAttribute('aria-expanded', open ? 'true' : 'false');
+  try { localStorage.setItem('rb-controls', open ? 'open' : 'closed'); } catch (e) {}
+}
 function renderSoundBar() {
   var b = $('sound-toggle'); if (b) { b.setAttribute('aria-pressed', SFX.on ? 'true' : 'false'); b.textContent = 'Sound effects: ' + (SFX.on ? 'on' : 'off'); }
   var v = $('sound-vol'); if (v) v.value = String(SFX.vol);
@@ -2147,7 +2176,10 @@ PANELS.execs = function () {
   var rows = al.execs.map(function (x) { return [esc(x.name), esc(x.title), x.skill + ' of 10', execFree(x) ? 'Free' : esc(x.job) + ', back in ' + turnLabel(x.busy)]; });
   return '<h2>Executives</h2><p class="hint">Each executive takes one job a quarter: negotiating slots, setting up a hub, launching a campaign or starting a business. Jobs in their own area go better, and every success raises their skill.</p>' +
     table('Your executives', ['Name', 'Area', N('Skill'), 'This quarter'], rows) +
-    '<ul class="facts"><li><span>Operations</span> better odds when negotiating slots</li><li><span>Sales</span> stronger advertising campaigns</li><li><span>Finance</span> builds businesses for 10 percent less</li><li><span>Fleet</span> gives advice on planes and maintenance</li></ul>';
+    '<ul class="facts"><li><span>Operations</span> better odds when negotiating slots</li><li><span>Sales</span> stronger advertising campaigns</li><li><span>Finance</span> builds businesses for 10 percent less</li><li><span>Fleet</span> gives advice on planes and maintenance</li></ul>' +
+    (al.execs.length < MAX_EXECS ? '<form data-form="hire" class="card stack" aria-labelledby="hire-h"><h3 id="hire-h">Hire an executive</h3><p class="hint">You have ' + al.execs.length + ' of up to ' + MAX_EXECS + ' executives. Hiring costs ' + money(hireFee(yf())) + ', and each executive beyond your first four is paid ' + money(execPay(yf())) + ' a quarter. New hires start at skill 4 and begin work next quarter.</p>' +
+      '<div class="field"><label for="h-a">Area</label><select id="h-a">' + ['Operations', 'Sales', 'Finance', 'Fleet'].map(function (t) { return opt(t, t, t === UI.form.ha); }).join('') + '</select></div>' +
+      '<p class="actions"><button type="submit" class="primary" id="h-go">Hire</button></p></form>' : '<p class="hint">Your board is full with ' + MAX_EXECS + ' executives.</p>');
 };
 
 PANELS.fleet = function () {
@@ -2174,10 +2206,10 @@ PANELS.slots = function () {
   var al = human(), y = yf();
   var rows = Object.keys(al.slots).map(Number).filter(function (c) { return al.slots[c] > 0; }).sort(function (a, b) { return CITIES[a].name < CITIES[b].name ? -1 : 1; }).map(function (c) {
     var idle = (al.slotIdle || {})[c] || 0, fr = freeSlots(al, c), risk = slotsAtRisk(al, c);
-    return [esc(CITIES[c].name) + (isHub(al, c) ? ' (hub)' : ''), al.slots[c], slotsUsed(al, c), fr, fr <= 0 ? 'All in use' : risk <= 0 ? 'Safe, hubs keep up to ' + SLOT_CUSHION + ' free' : pl(risk, 'slot') + ' ' + '<span class="' + (idle >= SLOT_GRACE - 1 ? 'bad' : '') + '">' + (SLOT_GRACE - idle === 1 ? 'lost at the end of this quarter' : 'lost in ' + pl(SLOT_GRACE - idle, 'quarter')) + '</span>'];
+    return [esc(CITIES[c].name) + (isHub(al, c) ? ' (hub)' : ''), al.slots[c], slotsUsed(al, c), fr, fr <= 0 ? 'All in use' : risk <= 0 ? 'Safe, hubs keep up to ' + SLOT_CUSHION + ' free' : pl(risk, 'slot') + ' ' + '<span class="' + (idle >= slotGrace(al, c) - 1 ? 'bad' : '') + '">' + (slotGrace(al, c) - idle === 1 ? 'lost at the end of this quarter' : 'lost in ' + pl(slotGrace(al, c) - idle, 'quarter')) + '</span>'];
   });
   var sel = UI.form.sc != null ? UI.form.sc : al.home, ex = UI.form.sx != null && al.execs[UI.form.sx] && execFree(al.execs[UI.form.sx]) ? UI.form.sx : bestFreeExec('ops');
-  return '<h2>Slots</h2><p class="hint">A slot lets you fly one round trip a week at that airport. Every route needs slots at both ends. Negotiating takes one executive for the quarter. Use it or lose it: free slots you leave unused for four quarters in a row go back to the airport. Each hub keeps up to ' + SLOT_CUSHION + ' free slots safe.</p>' +
+  return '<h2>Slots</h2><p class="hint">A slot lets you fly one round trip a week at that airport. Every route needs slots at both ends. Negotiating takes one executive for the quarter. Use it or lose it: free slots you leave unused for four quarters in a row go back to the airport. At your hubs the airport waits eight quarters, and each hub keeps up to ' + SLOT_CUSHION + ' free slots safe.</p>' +
     '<form data-form="slots" class="card stack" aria-labelledby="ng-h"><h3 id="ng-h">Negotiate for slots</h3>' +
     '<div class="field"><label for="s-c">Airport</label>' + citySelect('s-c', null, sel, function (c) {
       return c.name + ', you have ' + (al.slots[c.id] || 0) + ', ' + poolFree(c.id) + ' open, ' + money(slotPrice(c.id, y)) + ' each' + (al.negotiated[c.id] ? ', already tried this quarter' : '');
@@ -2187,7 +2219,7 @@ PANELS.slots = function () {
     '<p class="hint" id="s-chance">' + chanceText(sel, ex) + '</p>' +
     '<p><button type="submit" class="primary" id="s-go">Negotiate</button></p></form>' +
     sellForm(al, y) +
-    table('Your slots. Slots left unused for a full year go back to the airport.', ['Airport', N('Owned'), N('In use'), N('Free'), 'Unused slots'], rows);
+    table('Your slots. Slots left unused for a full year go back to the airport, or two years at a hub.', ['Airport', N('Owned'), N('In use'), N('Free'), 'Unused slots'], rows);
 };
 function sellForm(al, y) {
   var have = Object.keys(al.slots).map(Number).filter(function (c) { return freeSlots(al, c) > 0; }).sort(function (a, b) { return CITIES[a].name < CITIES[b].name ? -1 : 1; });
@@ -2572,7 +2604,7 @@ function routeMeeting(al, r, edit) {
       var cush = isHub(al, c) ? SLOT_CUSHION : 0;
       var riskMine = Math.max(0, freeSlots(al, c) + backT - r.trips - cush), riskAdv = Math.max(0, freeSlots(al, c) + backT - best.trips - cush);
       if (riskAdv <= riskMine) return;
-      var left = SLOT_GRACE - ((al.slotIdle || {})[c] || 0);
+      var left = slotGrace(al, c) - ((al.slotIdle || {})[c] || 0);
       loseTxt.push({ left: left, t: pl(riskAdv, 'slot') + ' unused in ' + CITIES[c].name + ' (the airport takes them back ' + (left <= 1 ? 'at the end of this quarter' : 'in ' + pl(left, 'quarter')) + ')' });
     });
     loseTxt = loseTxt.sort(function (a, b) { return a.left - b.left; }).map(function (x) { return x.t; });
@@ -2649,7 +2681,7 @@ function ventureMeeting(al, type, c, x) {
 function endConcerns() {
   var al = human(), items = [], idle = idleList(al), t = turnIndex(S.year, S.q);
   if (UI.endMet === t + '-' + S.cur) return false;
-  var losing = Object.keys(al.slots).map(Number).filter(function (c) { return slotsAtRisk(al, c) > 0 && ((al.slotIdle || {})[c] || 0) >= SLOT_GRACE - 1; });
+  var losing = Object.keys(al.slots).map(Number).filter(function (c) { return slotsAtRisk(al, c) > 0 && ((al.slotIdle || {})[c] || 0) >= slotGrace(al, c) - 1; });
   if (losing.length) items.push({ who: 'ops', text: 'If we end the quarter now, these airports take back our unused slots: ' + losing.map(function (c) { return pl(slotsAtRisk(al, c), 'slot') + ' in ' + CITIES[c].name; }).join(', ') + '. Put them on a route, or add trips to a route there, to keep them.' });
   if (idle.length) items.push({ who: 'fleet', text: 'These planes have no route and will cost upkeep for nothing: ' + idle.join(', ') + '.' });
   al.routes.forEach(function (r) { var h = r.hist[r.hist.length - 1]; if (h && h.profit < 0 && r.hist.length >= 2 && r.hist[r.hist.length - 2].profit < 0) items.push({ who: 'finance', text: routeName(r).replace(/&amp;/g, '&') + ' has lost money two quarters in a row.' }); });
@@ -2745,6 +2777,7 @@ function act(a, el) {
       if (playerList().length > 1) { al.bankrupt = true; al.routes = []; al.slots = {}; var nx = playerList()[0]; S.cur = nx; UI.form = {}; show('handoff', 'turn'); announce(al.name + ' has closed.'); }
       else { S.over = { type: 'bankrupt' }; show('gameover'); }
       break;
+    case 'controlstoggle': setControls($('controls-list').hidden); break;
     case 'soundtoggle': setSound(!SFX.on); break;
     case 'ambtoggle': setAmbience(!AMB.on); break;
     case 'soundtest': if (!SFX.on) { announce('Sound effects are off. Turn them on first.'); break; } sfx('takeoff'); announce('Playing the takeoff sound.'); break;
@@ -2794,6 +2827,9 @@ function submitForm(name) {
       var pid = +$('b-p').value, bn = +$('b-n').value;
       buyMeeting(al, pid, bn);
       break;
+    case 'hire':
+      UI.form.ha = $('h-a').value;
+      result(hireExec(al, UI.form.ha), $('h-a') ? 'h-a' : null); break;
     case 'slots':
       UI.form.sc = +$('s-c').value; UI.form.sn = +$('s-n').value; UI.form.sx = +$('s-x').value;
       var sr = negotiateSlots(al, UI.form.sc, UI.form.sn, UI.form.sx); UI.form.sx = null; refresh('s-go'); if (!sr.factors) sfx('error');
@@ -2833,6 +2869,7 @@ function onChange(e) {
 }
 function boot(saved) {
   renderSoundBar();
+  try { if (localStorage.getItem('rb-controls') === 'closed') setControls(false); } catch (e) {}
   if ($('sound-vol') && !['0.25', '0.6', '1'].some(function (v) { return parseFloat(v) === SFX.vol; })) SFX.vol = 0.6;
   document.addEventListener('click', function (e) {
     var g = e.target.closest('[data-go]'); if (g) { show(g.getAttribute('data-go')); return; }
