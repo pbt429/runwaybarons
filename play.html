@@ -74,6 +74,7 @@ legend { font: 700 1.1rem/1.2 var(--f-display); letter-spacing: .05em; text-tran
 label { font-weight: 700 }
 input, select { font: 1rem/1.3 var(--f-body); color: var(--ink); background: var(--bg); border: 2px solid var(--line); border-radius: 4px; padding: .55rem .6rem; min-height: 44px; max-width: 100% }
 input:focus-visible, select:focus-visible { border-color: var(--focus) }
+.checks { list-style: none; padding: 0; margin: 0 } .checks li { margin: .5rem 0 } .checks label { font-weight: 400; display: flex; gap: .6rem; align-items: flex-start } .checks input { min-height: 24px; width: 24px; height: 24px; flex: none; margin-top: .1rem }
 .hint { color: var(--muted); margin: 0; font-size: .95rem; max-width: 65ch }
 .facts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .35rem }
 .facts li { display: flex; flex-wrap: wrap; gap: .2rem .6rem; border-bottom: 1px dotted var(--line); padding-bottom: .3rem }
@@ -172,6 +173,7 @@ figure.scene.takeoff { max-width: none; border-width: 2px }
 <li>If you are about to make a costly move, your staff calls a meeting first. You can take their advice, go ahead anyway, or go back.</li>
 <li>Background sounds: a busy airport terminal on most screens, a hangar on the Fleet screen, and a quiet office on money and planning screens. They play softly under your screen reader and start after your first key press. Use the Background sounds button at the bottom of the page to turn them off.</li>
 <li>Your executives have their own voices. One speaks up when a meeting starts, your finance chief greets each new year, and an executive answers when you send them on a job. Turning sound effects off also turns the voices off.</li>
+<li>To change planes on many routes at once, use Swap planes on routes on the Fleet screen. You check the routes to switch and see a summary before anything changes.</li>
 <li>Each executive can take one job a quarter. You start with four and can hire up to eight on the Executives screen, which also shows who is free.</li>
 <li>The Controls heading is a button. Press it to hide this list once you know the game, and press it again to bring it back.</li>
 <li>Use it or lose it: free slots left unused for a full year go back to the airport. At your hubs the airport waits two years, and each hub keeps up to 4 free slots safe. The Slots screen shows how long you have.</li>
@@ -272,7 +274,9 @@ var PLANE_DATA = [
   ['Yangtze Crane',2023,2035,160,4100,830,100,0.58,'CN',''],['Cascade Titan Next',2027,2035,400,13500,900,420,0.47,'US','']
 ];
 var MAKER_NAMES = { SU: 'Soviet', EU: 'European', US: 'American', BR: 'Brazilian', CA: 'Canadian', CN: 'Chinese' };
-var PLANES = PLANE_DATA.map(function (p, i) { return { id: i, name: p[0], intro: p[1], end: p[2], seats: p[3], range: p[4], speed: p[5], price: p[6] * 1e6, eff: p[7], maker: p[8], tag: p[9] }; });
+// Newer small and medium planes (220 seats or fewer, on sale from 1996) run 13 percent cheaper, so short and mid range routes pay
+function effFor(p) { return p[3] <= 220 && p[1] >= 1996 && p[5] < 1500 ? Math.round(p[7] * 0.87 * 1000) / 1000 : p[7]; }
+var PLANES = PLANE_DATA.map(function (p, i) { return { id: i, name: p[0], intro: p[1], end: p[2], seats: p[3], range: p[4], speed: p[5], price: p[6] * 1e6, eff: effFor(p), maker: p[8], tag: p[9] }; });
 
 var DIFF = {
   names: ['Cadet', 'First Officer', 'Captain', 'Chief Pilot', 'Legend'],
@@ -1639,6 +1643,23 @@ function opt(v, label, sel) { return '<option value="' + esc(v) + '"' + (sel ? '
 function dateLabel() { return 'Quarter ' + S.q + ', ' + S.year; }
 function sizeWord(s) { return s >= 8 ? 'huge market' : s >= 6 ? 'large market' : s >= 4 ? 'medium market' : s >= 2 ? 'small market' : 'tiny market'; }
 function costWord(p) { var r = p.eff / fareTrend(yf()); return r < 0.95 ? 'low' : r < 1.15 ? 'medium' : 'high'; }
+// The cheapest to run plane on sale now that can do the same job: enough range, a similar number of seats
+function suggestPlane(p, km, al) {
+  var y = yf(), need = km != null ? km : Math.min(p.range, 6000) * 0.85, best = null;
+  al = al || human();
+  PLANES.forEach(function (q) {
+    if (q.id === p.id || q.speed > 1500 || !canBuy(al, q, y) || q.range < need) return;
+    if (q.seats < p.seats * 0.6 || q.seats > Math.max(p.seats * 1.5, p.seats + 60)) return;
+    if (q.eff > p.eff * 0.92) return;
+    if (!best || q.eff < best.eff - 0.005 || (Math.abs(q.eff - best.eff) <= 0.005 && Math.abs(q.seats - p.seats) < Math.abs(best.seats - p.seats))) best = q;
+  });
+  return best;
+}
+function suggestText(p, km, al) {
+  var q = suggestPlane(p, km, al);
+  if (!q) return ' Nothing on sale right now does this job for less.';
+  return ' A good switch would be the ' + q.name + ': ' + q.seats + ' seats, ' + miles(q.range) + ' range, ' + costWord(q) + ' running cost, ' + money(priceFor(al || human(), q, yf())) + ' each.';
+}
 function announce(msg) { var a = $('announce'); a.textContent = ''; setTimeout(function () { a.textContent = msg; }, 30); }
 function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); if (v === null) { localStorage.removeItem(k); return true; } localStorage.setItem(k, v); return true; } catch (e) { return null; } }
 
@@ -1758,7 +1779,7 @@ function myPlace() { return ranked().indexOf(human()) + 1; }
 
 // ----- panels -----
 // ----- screen backgrounds: a themed picture behind each screen, for sighted players only -----
-var SCENE_MAP = { routeform: 'routes', closeroute: 'routes', meeting: 'staff', confirmnew: 'save', confirmdel: 'save', handoff: 'slots' };
+var SCENE_MAP = { swap: 'fleet', swapreview: 'fleet', routeform: 'routes', closeroute: 'routes', meeting: 'staff', confirmnew: 'save', confirmdel: 'save', handoff: 'slots' };
 var PICK_CACHE = {};
 function pickPlane(kind) {
   if (!PICK_CACHE[kind]) PICK_CACHE[kind] = PLANES.filter(function (p) { return planeKind(p)[0] === kind; })[0] || PLANES[0];
@@ -2192,7 +2213,7 @@ PANELS.fleet = function () {
   var forSale = PLANES.filter(function (p) { return canBuy(al, p, y); }).sort(function (a, b) { return a.seats - b.seats; });
   var orders = (al.orders || []).map(function (o) { return o.n + ' ' + esc(PLANES[o.plane].name); });
   var rule = buyRuleText(al, y);
-  return '<h2>Fleet</h2>' + (orders.length ? '<p class="card tip"><b>On order, arriving next quarter:</b> ' + orders.join(', ') + '</p>' : '') + (rows.length ? table('Your planes. Running cost is per seat, compared with new planes this year.', ['Plane', N('Owned'), N('In use'), N('Idle'), N('Seats'), N('Range'), 'Running cost', 'Sell'], rows) : '<p>You own no planes.</p>') +
+  return '<h2>Fleet</h2>' + (orders.length ? '<p class="card tip"><b>On order, arriving next quarter:</b> ' + orders.join(', ') + '</p>' : '') + (al.routes.length ? '<p><button type="button" data-go="swap" id="go-swap">Swap planes on routes</button> <span class="hint">Switch many routes to a different plane at once.</span></p>' : '') + (rows.length ? table('Your planes. Running cost is per seat, compared with new planes this year.', ['Plane', N('Owned'), N('In use'), N('Idle'), N('Seats'), N('Range'), 'Running cost', 'Sell'], rows) : '<p>You own no planes.</p>') +
     '<form data-form="buy" class="card stack" aria-labelledby="buy-h"><h3 id="buy-h">Order planes</h3><p class="hint">New planes take one quarter to arrive. You pay when you order.' + (rule ? ' ' + esc(rule) : '') + '</p>' +
     '<div class="field"><label for="b-p">Plane, smallest first</label><select id="b-p">' + forSale.map(function (p) { return opt(p.id, p.name + ', ' + MAKER_NAMES[p.maker] + ': ' + p.seats + ' seats, ' + miles(p.range) + ' range, ' + costWord(p) + ' running cost, ' + money(priceFor(al, p, y)) + ' each', p.id === UI.form.bp); }).join('') + '</select></div>' +
     (function () { var sp = PLANES[UI.form.bp != null && forSale.some(function (q) { return q.id === UI.form.bp; }) ? UI.form.bp : (forSale[0] || PLANES[0]).id]; return '<div class="picture" id="b-pic">' + planeSvg(sp) + '<p class="hint" id="b-kind">Type: ' + esc(planeKind(sp)[1]) + '.</p></div>'; })() +
@@ -2202,6 +2223,74 @@ PANELS.fleet = function () {
     '<div class="field"><label for="m-l">Maintenance level</label><select id="m-l">' + Object.keys(MAINT).map(function (k) { return opt(k, MAINT[k].name, k === al.maintLevel); }).join('') + '</select></div>' +
     '<p><button type="submit" class="primary" id="m-go">Set maintenance</button></p></form>';
 };
+
+// ----- swap planes on many routes at once -----
+function swapPlan(al, oldId, newId, ids) {
+  var q = PLANES[newId], rows = [], need = 0, before = 0, after = 0, pBefore = 0, pAfter = 0;
+  al.routes.forEach(function (r) {
+    if (r.plane !== oldId || (ids && ids.indexOf(r.id) < 0)) return;
+    var km = dist(r.a, r.b), fits = q.range >= km;
+    var nr = { a: r.a, b: r.b, plane: newId, count: r.count, trips: Math.min(r.trips, maxTrips(q, km) * r.count), fare: r.fare, o: r.o };
+    var e0 = estimateRoute(r, r, al), e1 = fits ? estimateRoute(nr, r, al) : null;
+    rows.push({ r: r, km: km, fits: fits, nr: nr, c0: e0.cost, c1: e1 ? e1.cost : 0, p0: e0.profit, p1: e1 ? e1.profit : 0 });
+    if (fits && ids) { need += r.count; before += e0.cost; after += e1.cost; pBefore += e0.profit; pAfter += e1.profit; }
+  });
+  return { rows: rows, need: need, have: freePlanes(al, newId), before: before, after: after, pBefore: pBefore, pAfter: pAfter };
+}
+function swapChange(v) { return v >= 0 ? money(v) + ' better' : money(-v) + ' worse'; }
+PANELS.swap = function () {
+  var al = human(), f = UI.form, used = {};
+  al.routes.forEach(function (r) { used[r.plane] = (used[r.plane] || 0) + 1; });
+  var olds = Object.keys(used).map(Number).sort(function (a, b) { return PLANES[a].name < PLANES[b].name ? -1 : 1; });
+  if (!olds.length) return '<h2>Swap planes on routes</h2><p>You have no routes yet.</p><p><button type="button" data-go="fleet">Back to Fleet</button></p>';
+  var oldId = f.swo != null && used[f.swo] ? f.swo : olds[0];
+  var news = Object.keys(al.fleet).map(Number).filter(function (k) { return k !== oldId; });
+  var sug = suggestPlane(PLANES[oldId], null, al);
+  var newSel = f.swn != null && news.indexOf(f.swn) >= 0 ? f.swn : sug && news.indexOf(sug.id) >= 0 ? sug.id : news.slice().sort(function (a, b) { return freePlanes(al, b) - freePlanes(al, a); })[0];
+  var html = '<h2>Swap planes on routes</h2><p class="hint">Pick the plane to take off your routes and the plane to put on. You choose which routes to switch, then see a summary before anything changes. Each route keeps its number of planes, its fare and its slots. The planes you take off become idle, so you can sell them or use them elsewhere.</p>' +
+    '<form data-form="swapfind" class="card stack" aria-labelledby="sw-h"><h3 id="sw-h">Choose the planes</h3>' +
+    '<div class="field"><label for="sw-o">Plane to take off routes</label><select id="sw-o">' + olds.map(function (k) { return opt(k, PLANES[k].name + ', on ' + pl(used[k], 'route') + ', ' + costWord(PLANES[k]) + ' running cost', k === oldId); }).join('') + '</select></div>' +
+    (sug ? '<p class="hint" id="sw-sug">Your fleet chief suggests the ' + esc(sug.name) + ' to replace the ' + esc(PLANES[oldId].name) + ': ' + sug.seats + ' seats, ' + miles(sug.range) + ' range, ' + costWord(sug) + ' running cost. Order it on the Fleet screen if you do not own any.</p>' : '<p class="hint" id="sw-sug">Your fleet chief sees nothing on sale that runs cheaper than the ' + esc(PLANES[oldId].name) + ' for the same job.</p>') +
+    (news.length ? '<div class="field"><label for="sw-n">Plane to put on</label><select id="sw-n">' + news.map(function (k) { return opt(k, PLANES[k].name + ', ' + freePlanes(al, k) + ' idle, ' + PLANES[k].seats + ' seats, ' + miles(PLANES[k].range) + ' range, ' + costWord(PLANES[k]) + ' running cost', k === newSel); }).join('') + '</select></div>' +
+      '<p class="actions"><button type="submit" class="primary" id="sw-go">Show routes</button> <button type="button" data-go="fleet">Back to Fleet</button></p></form>'
+      : '<p>You own no other plane type to put on. Order planes on the Fleet screen first. New planes arrive next quarter.</p><p><button type="button" data-go="fleet">Back to Fleet</button></p></form>');
+  if (f.swlist && f.swo === oldId && f.swn != null && al.fleet[f.swn] != null && f.swn !== oldId) {
+    var P = swapPlan(al, oldId, f.swn, null), q = PLANES[f.swn];
+    var items = P.rows.map(function (x) {
+      var r = x.r, base = routeName(r) + ', ' + miles(x.km) + ', ' + pl(r.count, 'plane') + ', ' + r.trips + ' round trips a week. ';
+      if (!x.fits) return '<li>' + base + 'Too far for the ' + esc(q.name) + ', which flies ' + miles(q.range) + '. Not included.</li>';
+      var chk = f.swpick ? f.swpick.indexOf(r.id) >= 0 : x.p1 >= x.p0;
+      return '<li><label><input type="checkbox" class="sw-r" value="' + r.id + '"' + (chk ? ' checked' : '') + '> <span>' + base + 'Running cost ' + money(x.c0) + ' a quarter now, ' + money(x.c1) + ' with the ' + esc(q.name) + (x.nr.trips < r.trips ? ' (only ' + x.nr.trips + ' round trips a week fit)' : '') + '. Profit ' + swapChange(x.p1 - x.p0) + '.</span></label></li>';
+    });
+    html += '<form data-form="swapreview" class="card stack" aria-labelledby="swl-h"><h3 id="swl-h">Routes flying the ' + esc(PLANES[oldId].name) + '</h3><p class="hint">Routes where the switch makes more money are checked for you. Check or uncheck any route, then review.</p><fieldset><legend>Routes to switch to the ' + esc(q.name) + '</legend><ul class="checks">' + items.join('') + '</ul></fieldset>' +
+      '<p class="actions"><button type="submit" class="primary" id="swr-go">Review swap</button></p></form>';
+  }
+  return html;
+};
+PANELS.swapreview = function () {
+  var al = human(), f = UI.form, o = PLANES[f.swo], q = PLANES[f.swn];
+  var P = swapPlan(al, f.swo, f.swn, f.swpick), n = P.rows.filter(function (x) { return x.fits; }).length;
+  var short = P.need - P.have, save = P.before - P.after, gain = P.pAfter - P.pBefore;
+  var h = '<h2>Review the swap</h2><ul class="facts">' +
+    '<li><span>Routes</span> ' + pl(n, 'route') + ' from the ' + esc(o.name) + ' to the ' + esc(q.name) + '</li>' +
+    '<li><span>Planes needed</span> ' + P.need + ' ' + esc(q.name) + ', you have ' + P.have + ' idle</li>' +
+    '<li><span>Running costs</span> ' + money(P.before) + ' a quarter now, ' + money(P.after) + ' after</li>' +
+    '<li><span>' + (save >= 0 ? 'You save' : 'Extra cost') + '</span> ' + money(Math.abs(save)) + ' a quarter</li>' +
+    '<li><span>Estimated profit</span> ' + swapChange(gain) + ' a quarter</li>' +
+    '<li><span>Planes freed</span> ' + P.need + ' ' + esc(o.name) + ' become idle</li></ul>';
+  if (short > 0) return h + '<p class="bad">You need ' + short + ' more ' + esc(q.name) + ' for this swap. Uncheck some routes, or order more on the Fleet screen. They arrive next quarter.</p><p class="actions"><button type="button" data-act="swapback" id="swb-go">Go back</button></p>';
+  return h + (gain < 0 ? '<p class="bad">Our estimate says this swap makes less money.</p>' : '') + '<p class="actions"><button type="button" class="primary" data-act="swapgo" id="swg-go">Confirm swap</button> <button type="button" data-act="swapback" id="swb-go">Go back</button></p>';
+};
+function doSwap(al, oldId, newId, ids) {
+  var P = swapPlan(al, oldId, newId, ids), done = 0, fails = [];
+  P.rows.forEach(function (x) {
+    if (!x.fits) return;
+    var res = editRoute(al, x.r, { plane: newId, count: x.r.count, trips: x.nr.trips, fare: x.r.fare });
+    if (res.ok) done++; else fails.push(routeName(x.r).replace(/&amp;/g, '&') + ': ' + res.msg);
+  });
+  var msg = 'Switched ' + pl(done, 'route') + ' to the ' + PLANES[newId].name + '.' + (done ? ' Your ' + PLANES[oldId].name + ' planes from those routes are now idle.' : '') + (fails.length ? ' Not switched: ' + fails.join(' ') : '');
+  return { ok: done > 0, msg: msg };
+}
 
 PANELS.slots = function () {
   var al = human(), y = yf();
@@ -2373,7 +2462,7 @@ PANELS.staff = function () {
     if (h.profit < 0 && h.load < 0.6) tips.push(['Routes', routeName(r) + ' lost money with planes ' + pct(h.load) + ' full. Try fewer trips or a lower fare.']);
     else if (h.profit < 0) tips.push(['Routes', routeName(r) + ' lost money even with planes ' + pct(h.load) + ' full. Try a higher fare or a cheaper plane to run.']);
     else if (h.load > 0.97) tips.push(['Routes', routeName(r) + ' is full. Raise the fare or add trips.']);
-    if (costWord(PLANES[r.plane]) === 'high') tips.push(['Fleet', 'The ' + PLANES[r.plane].name + ' on ' + routeName(r) + ' is now expensive to fly. Newer planes would cut costs.']);
+    if (costWord(PLANES[r.plane]) === 'high') tips.push(['Fleet', 'The ' + PLANES[r.plane].name + ' on ' + routeName(r) + ' is now expensive to fly.' + suggestText(PLANES[r.plane], dist(r.a, r.b), al)]);
   });
   var regs = hubRegions(al), lack = REGION_KEYS.filter(function (r) { return !regs[r]; });
   if (lack.length && (S.victory === 'supersonic' || al.routes.length >= 4)) tips.push(['Hubs', 'No hub yet in ' + lack.map(function (r) { return REGIONS[r]; }).join(', ') + '.']);
@@ -2587,7 +2676,7 @@ function routeMeeting(al, r, edit) {
   if (e.load > 0.98 && r.fare < ref * 1.4) items.push({ who: 'sales', text: 'Every seat would be sold. More people want to fly than we can carry, so we could charge more.' });
   if (r.fare < ref * 0.75) items.push({ who: 'sales', text: 'A fare of ' + money(r.fare) + ' is well under the usual ' + money(ref) + ' for this distance. We may be giving money away.' });
   if (r.fare > ref * 1.45) items.push({ who: 'sales', text: 'A fare of ' + money(r.fare) + ' is far above the usual ' + money(ref) + '. Travelers will pick other airlines.' });
-  if (costWord(p) === 'high') items.push({ who: 'fleet', text: 'The ' + p.name + ' is now expensive to fly compared with newer planes.' });
+  if (costWord(p) === 'high') items.push({ who: 'fleet', text: 'The ' + p.name + ' is now expensive to fly compared with newer planes.' + suggestText(p, km, al) });
   var better = best && best.e.profit > e.profit + Math.max(Math.abs(e.profit) * 0.15, idx(yf()) * 50000);
   if (!items.length && better) items.push({ who: 'ops', text: 'This route works, but we see a way to make more from it.' });
   if (!items.length) return doRoute(al, r, edit);
@@ -2638,7 +2727,7 @@ function buyMeeting(al, pid, n) {
   if (n > 0 && cost <= al.cash) {
     if (after < quarterCosts(al) * 0.5) items.push({ who: 'finance', text: 'This order leaves ' + money(after) + ' in the bank. Last quarter our costs were about ' + money(quarterCosts(al)) + '. One bad quarter and we would be in the red.' });
     if (idle.length) items.push({ who: 'fleet', text: 'We already have planes sitting idle: ' + idle.join(', ') + '. Put them to work first.' });
-    if (costWord(p) === 'high') items.push({ who: 'fleet', text: 'The ' + p.name + ' is expensive to fly compared with newer planes on sale this year.' });
+    if (costWord(p) === 'high') items.push({ who: 'fleet', text: 'The ' + p.name + ' is expensive to fly compared with newer planes on sale this year.' + suggestText(p, null, al) });
   }
   callMeeting({ intro: 'Before we order ' + n + ' ' + p.name + ', your executives want a word.', items: items,
     run: function () { show('fleet'); result(buyPlanes(al, pid, n), 'b-go'); },
@@ -2758,6 +2847,11 @@ function act(a, el) {
       var rc = al.routes.filter(function (x) { return x.id === +id; })[0];
       if (rc) { var m = closeRoute(al, rc); show('routes'); announce(m.msg); } break;
     case 'sell': result(sellPlanes(al, +id, 1), 'b-p'); break;
+    case 'swapback': show('swap', null, 'swr-go'); break;
+    case 'swapgo':
+      var sw = doSwap(al, UI.form.swo, UI.form.swn, UI.form.swpick || []);
+      UI.form.swlist = false; UI.form.swpick = null;
+      show('swap', null, 'sw-o'); sfx(sw.ok ? 'win' : 'error'); announce(sw.msg); break;
     case 'sellventure': result(sellVenture(al, +id), 'n-t'); break;
     case 'sellshares':
       UI.form.stk = +$('sh-c').value; UI.form.shn = +$('sh-n').value;
@@ -2828,6 +2922,15 @@ function submitForm(name) {
       var pid = +$('b-p').value, bn = +$('b-n').value;
       buyMeeting(al, pid, bn);
       break;
+    case 'swapfind':
+      UI.form.swo = +$('sw-o').value; UI.form.swn = +$('sw-n').value; UI.form.swlist = true; UI.form.swpick = null;
+      show('swap', null, 'swl-h');
+      var swh = $('swl-h'); if (swh) { swh.setAttribute('tabindex', '-1'); swh.focus(); announce('Showing routes that fly the ' + PLANES[UI.form.swo].name + '.'); }
+      break;
+    case 'swapreview':
+      UI.form.swpick = [].slice.call(document.querySelectorAll('.sw-r')).filter(function (c) { return c.checked; }).map(function (c) { return +c.value; });
+      if (!UI.form.swpick.length) { sfx('error'); announce('Check at least one route to switch.'); break; }
+      show('swapreview'); break;
     case 'hire':
       UI.form.ha = $('h-a').value;
       result(hireExec(al, UI.form.ha), $('h-a') ? 'h-a' : null); break;
@@ -2866,6 +2969,7 @@ function onChange(e) {
   else if (t.id === 'b-p') { var bp = PLANES[+t.value]; UI.form.bp = +t.value; if ($('b-pic')) $('b-pic').innerHTML = planeSvg(bp) + '<p class="hint" id="b-kind">Type: ' + esc(planeKind(bp)[1]) + '.</p>'; }
   else if (t.id === 'sound-vol') { SFX.vol = parseFloat(t.value); ambVolume(); try { localStorage.setItem('gs-volume', String(SFX.vol)); } catch (e) {} sfx('chime'); announce('Volume ' + t.options[t.selectedIndex].text.toLowerCase() + '.'); }
   else if (t.id === 'ss-c') { UI.form.ssc = +t.value; $('ss-n').value = freeSlots(human(), +t.value); }
+  else if (t.id === 'sw-o') { UI.form.swo = +t.value; UI.form.swlist = false; UI.form.swpick = null; show('swap', null, 'sw-o'); }
   else if (t.id === 'w-r') { UI.form.wr = t.value; refresh('w-r'); }
 }
 function boot(saved) {
