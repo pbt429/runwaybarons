@@ -182,10 +182,11 @@ figure.scene.takeoff { max-width: none; border-width: 2px }
 <li>Hot seat: up to 4 people can play on one device. Choose the number of players when you start a new game, and pass the device along when you press End quarter.</li>
 <li>Rival airlines: choose how many computer airlines you play against when you start a new game, from 1 to 7. Fewer rivals means open skies, more rivals means a tougher fight for slots.</li>
 <li>How to win: every way to win is a race against the other airlines, decided when the game ends. Connect the most cities and fly the most passengers, have the most hubs, or be the richest airline. Races with two parts are scored with points. An airline with negative cash at the end can only win if every airline is in the red.</li>
+<li>Flight log: finish a game and the final screen suggests a different one to try. The Flight log keeps track of the races, starting years and difficulty levels you have won. Find it on the New game screen too.</li>
 <li>Charter airlines: buy shares to earn dividends, and own 51 percent to take one over with its planes and slots.</li>
 <li>Pictures for sighted players: every screen has its own background picture, such as an airport for the Overview, a hangar for Fleet and a bank building for the Bank. Your plane rolls down the runway and takes off when your airline starts. Other pictures show new planes towed into the hangar, a meeting room for staff meetings, and black and red money lines on the reports. Screen readers skip the pictures, because the same facts are in the text and tables.</li>
 <li>On a phone or tablet, tap buttons and fields as usual.</li>
-</ul><div class="soundbar"><button type="button" id="sound-toggle" data-act="soundtoggle" aria-pressed="true">Sound effects: on</button> <button type="button" id="amb-toggle" data-act="ambtoggle" aria-pressed="true">Background sounds: on</button> <label for="sound-vol">Volume</label> <select id="sound-vol"><option value="0.25">Low</option><option value="0.6">Medium</option><option value="1">High</option></select> <button type="button" data-act="soundtest" id="sound-test">Play a test sound</button></div><p class="hint" id="gs-ver">Runway Barons version 5.3</p></div></footer>
+</ul><div class="soundbar"><button type="button" id="sound-toggle" data-act="soundtoggle" aria-pressed="true">Sound effects: on</button> <button type="button" id="amb-toggle" data-act="ambtoggle" aria-pressed="true">Background sounds: on</button> <label for="sound-vol">Volume</label> <select id="sound-vol"><option value="0.25">Low</option><option value="0.6">Medium</option><option value="1">High</option></select> <button type="button" data-act="soundtest" id="sound-test">Play a test sound</button></div><p class="hint" id="gs-ver">Runway Barons version 5.4</p></div></footer>
 <script>
 // ===== RUNWAY BARONS ENGINE =====
 var REGIONS = { N: 'North America', L: 'Latin America', E: 'Europe', A: 'Africa', M: 'Middle East and South Asia', S: 'East Asia', O: 'Oceania' };
@@ -1992,7 +1993,7 @@ PANELS.setup = function () {
   var majors = function (c) { return c.major; };
   var saveHtml = saved.length ? '<section class="card" aria-labelledby="cont-h"><h3 id="cont-h">Continue a saved game</h3><ul class="actions">' + saved.map(function (s) { return '<li><button type="button" data-act="load" data-slot="' + s.key + '" id="cl-' + s.key + '">' + esc(s.label) + ': ' + esc(s.summary) + '</button> <button type="button" data-act="delsave" data-slot="' + s.key + '" id="cd-' + s.key + '">Delete<span class="sr"> ' + esc(s.label) + '</span></button></li>'; }).join('') + '</ul></section>' : '';
   // temporary state for city sizes at chosen era
-  return '<h2>New game</h2>' + saveHtml +
+  return '<h2>New game</h2>' + (f.tip ? '<p class="hint">This game is filled in for you: ' + esc(RACE_SHORT[f.vic]) + ' on ' + esc(DIFF.names[f.diff]) + ', starting in ' + esc(eraName(f.era)) + '. Change anything you like, then press Start game.</p>' : '') + saveHtml +
     '<form id="setup" data-form="setup" class="stack">' +
     '<div class="field"><label for="f-players">Players</label><select id="f-players" aria-describedby="pl-hint">' + [1, 2, 3, 4].map(function (n) { return opt(n, n === 1 ? '1 player' : n + ' players on this device, hot seat', n === (f.players || 1)); }).join('') + '</select><p class="hint" id="pl-hint">Hot seat: players take turns on the same device, passing it along when they press End quarter.</p></div>' +
     '<div class="field"><label for="f-rivals">Rival computer airlines</label><select id="f-rivals" aria-describedby="rv-hint">' + rivalOptions(f) + '</select><p class="hint" id="rv-hint">You win by beating the other airlines. Fewer rivals means open skies and room to grow. More rivals means a crowded sky and tougher fights for slots.</p></div>' +
@@ -2001,7 +2002,7 @@ PANELS.setup = function () {
     '<div class="field"><label for="f-diff">Difficulty</label><select id="f-diff">' + DIFF.names.map(function (n, i) { return opt(i, n, i === (f.diff == null ? 2 : f.diff)); }).join('') + '</select></div>' +
     '<div class="field"><label for="f-vic">How to win</label><select id="f-vic">' + Object.keys(VICTORY).map(function (k) { return opt(k, VICTORY[k], k === (f.vic || 'classic')); }).join('') + '</select></div>' +
     '<div class="field"><label for="f-len">Game length</label><select id="f-len">' + opt(20, '20 years', f.len != 32) + opt(32, '32 years', f.len == 32) + '</select></div>' +
-    '<div><button type="submit" class="primary" id="f-start">Start game</button></div></form>';
+    '<div><button type="submit" class="primary" id="f-start">Start game</button></div></form>' + logHtml();
 };
 var DEFAULT_PLAYERS = [['Baron Air', 'New York'], ['Second Star Airways', 'London'], ['Third Horizon Air', 'Tokyo'], ['Fourth Wind Airlines', 'Sydney']];
 function rivalOptions(f) {
@@ -2520,7 +2521,77 @@ PANELS.report = function () {
   html += '<p class="actions"><button type="button" class="primary" data-act="' + (S.over ? 'gameover' : 'continue') + '" id="rp-go">' + (S.over ? 'See final result' : 'Continue') + '</button></p>';
   return html;
 };
+// ----- flight log: what this player has won, kept in this browser, and a different game to try next -----
+var RACE_KEYS = ['classic', 'supersonic', 'top'];
+var RACE_SHORT = { classic: 'Most cities and passengers', supersonic: 'Most hubs', top: 'Richest airline' };
+function readLog() {
+  var L = null; try { L = JSON.parse(store('rb-log') || 'null'); } catch (e) {}
+  if (!L || typeof L !== 'object') L = {};
+  ['races', 'eras', 'diffs', 'seen'].forEach(function (k) { if (!Array.isArray(L[k])) L[k] = []; });
+  L.games = L.games || 0; L.wins = L.wins || 0;
+  return L;
+}
+// count a finished race once, even if the same save is loaded again
+function logGame() {
+  if (!S || !S.over || !RACE_SHORT[S.victory]) return;
+  var L = readLog(), id = [S.startYear, S.endYear, S.diff, S.victory, S.seed].join('-');
+  if (L.seen.indexOf(id) >= 0) return;
+  L.seen.push(id); L.seen = L.seen.slice(-40); L.games++;
+  if (S.over.type === 'win') {
+    L.wins++;
+    [['races', S.victory], ['eras', S.startYear], ['diffs', S.diff]].forEach(function (x) { if (L[x[0]].indexOf(x[1]) < 0) L[x[0]].push(x[1]); });
+  }
+  store('rb-log', JSON.stringify(L));
+}
+function eraName(y) { var e = ERAS.filter(function (x) { return x[0] === y; })[0]; return e ? e[0] + ', ' + e[1] : String(y); }
+// the first item after cur, going around the list, that has not been won yet; if all are won, just the next one
+function nextOpen(list, cur, won) {
+  var at = list.indexOf(cur), n = list.length, k, x;
+  for (k = 1; k < n; k++) { x = list[(at + k + n) % n]; if (won.indexOf(x) < 0) return x; }
+  return list[(at + 1) % n];
+}
+function nextGame() {
+  var L = readLog(), won = S.over.type === 'win', np = playerCount();
+  var riv = S.airlines.length - np, top = DIFF.names.length - 1, f = { players: np, len: S.endYear - S.startYear === 32 ? 32 : 20 };
+  f.p = S.airlines.filter(function (x) { return x.human; }).map(function (x) { return { name: x.name, home: x.home, logo: x.logo || null }; });
+  if (won) {
+    f.vic = nextOpen(RACE_KEYS, S.victory, L.races);
+    f.era = nextOpen(ERAS.map(function (e) { return e[0]; }), S.startYear, L.eras);
+    f.diff = Math.min(top, S.diff + 1);
+    f.rivals = Math.min(MAX_AIRLINES - np, riv + 1);
+  } else {
+    f.vic = RACE_SHORT[S.victory] ? S.victory : 'classic';
+    f.era = S.startYear; f.diff = Math.max(0, S.diff - 1);
+    f.rivals = Math.max(np === 1 ? 1 : 0, riv - 1);
+  }
+  if (f.era + f.len > 2035) f.len = 20;
+  return f;
+}
+function nextGameHtml() {
+  var o = S.over || {}, won = o.type === 'win', f = nextGame();
+  var plays = '<b>' + esc(RACE_SHORT[f.vic]) + '</b> on <b>' + esc(DIFF.names[f.diff]) + '</b>, starting in <b>' + esc(eraName(f.era)) + '</b>, against <b>' + (f.rivals ? pl(f.rivals, 'rival airline') : 'just each other') + '</b>.';
+  return '<section class="card tip" aria-labelledby="tn-h"><h3 id="tn-h">Try this next</h3><p>' +
+    (won ? 'That is one way to play Runway Barons. A different year, race or home city makes a very different game. ' : (f.diff < S.diff || f.rivals < S.airlines.length - f.players ? 'Want another shot? This one gives you a little more room. ' : 'Want another shot? ')) + 'Try ' + plays + '</p>' +
+    (won ? '' : '<p class="hint">A bigger home city also starts you with more money and planes.</p>') +
+    '<p><button type="button" class="primary" data-act="trynext" id="try-next">Set up this game</button></p></section>';
+}
+function logHtml() {
+  var L = readLog();
+  function line(label, all, won, name) {
+    var left = all.filter(function (x) { return won.indexOf(x) < 0; });
+    return '<li><b>' + label + ':</b> ' + (all.length - left.length) + ' of ' + all.length + ' won. ' + (left.length ? 'Still to win: ' + left.map(name).map(esc).join('; ') + '.' : 'You have won them all!') + '</li>';
+  }
+  var best = L.diffs.length ? Math.max.apply(null, L.diffs) : -1, top = DIFF.names.length - 1;
+  return '<section class="card" aria-labelledby="fl-h"><h3 id="fl-h">Flight log</h3>' + (L.games ?
+    '<p>' + pl(L.games, 'game') + ' finished, ' + L.wins + ' won.</p><ul>' +
+    line('Ways to win', RACE_KEYS, L.races, function (k) { return RACE_SHORT[k]; }) +
+    line('Starting years', ERAS.map(function (e) { return e[0]; }), L.eras, function (y) { return String(y); }) +
+    '<li><b>Hardest level won:</b> ' + (best < 0 ? 'none yet.' : DIFF.names[best] + '. ' + (best < top ? 'Next level up: ' + DIFF.names[best + 1] + '.' : 'That is the top level!')) + '</li></ul>' :
+    '<p>No finished games yet. There are ' + RACE_KEYS.length + ' ways to win, ' + ERAS.length + ' starting years and ' + DIFF.names.length + ' difficulty levels. Win a race to start filling in your log.</p>') +
+    '<p class="hint">Kept in this browser on this device.</p></section>';
+}
 PANELS.gameover = function () {
+  logGame();
   var o = S.over || {}, al = human();
   var hs = isHotSeat(), won = o.winner && S.airlines.filter(function (x) { return x.name === o.winner; })[0];
   if (hs && won && won.human) { o = { type: 'lose', winner: o.winner, player: true }; }
@@ -2531,7 +2602,8 @@ PANELS.gameover = function () {
   if (o.type !== 'bankrupt' && myRow && FB.races.length && o.type !== 'win') text += ' ' + esc(al.name) + ' finished in ' + place(myRow.place) + ' place out of ' + pl(FB.n, 'airline') + (al.cash < 0 && FB.rows.some(function (row) { return row.al.cash >= 0; }) ? ', and was in the red at the end' : '') + '.';
   var finalTable = FB.races.length ? table('Final race, winner first', ['Airline'].concat(FB.races.map(function (rc) { return N(rc.label); })).concat(multi ? [N('Points')] : []).concat([N('Cash')]), FB.rows.map(function (row) { return [esc(row.al.name) + (row.al === al ? ' (you)' : '')].concat(FB.races.map(function (rc, k) { return rc.fmt(row.vals[k]) + ', ' + place(row.places[k]); })).concat(multi ? [row.points] : []).concat(['<span class="' + (row.al.cash < 0 ? 'bad' : '') + '">' + money(row.al.cash) + '</span>']); })) : '';
   return '<h2>' + esc(title) + '</h2><p>' + text + '</p>' + finalTable + table('Final standings by net worth', ['Airline', N('Net worth'), N('Routes')], standings().map(function (s) { return [esc(s.name) + (s.ai === S.cur ? ' (you)' : ''), money(s.worth), s.routes]; })) +
-    '<p class="actions"><button type="button" class="primary" data-act="confirmnew">New game</button>' + (o.type !== 'bankrupt' ? ' <button type="button" data-act="keepplaying">Keep playing in free play</button>' : '') + '</p>';
+    nextGameHtml() + logHtml() +
+    '<p class="actions"><button type="button" data-act="confirmnew">New game</button>' + (o.type !== 'bankrupt' ? ' <button type="button" data-act="keepplaying">Keep playing in free play</button>' : '') + '</p>';
 };
 
 // ----- year end summary -----
@@ -2864,6 +2936,9 @@ function act(a, el) {
       break;
     case 'newgame': show('confirmnew'); break;
     case 'confirmnew': UI.form = {}; show('setup'); break;
+    case 'trynext':
+      UI.form = nextGame(); UI.form.tip = true; show('setup');
+      announce('The next game is filled in. Change anything you like, then press Start game.'); break;
     case 'delsave': UI.delBack = UI.panel === 'setup' || !S ? 'setup' : 'save'; show('confirmdel', el.getAttribute('data-slot')); break;
     case 'dodelsave': var dk = el.getAttribute('data-slot'); store('gs-save-' + dk, null); show(UI.delBack || 'save'); announce((dk === 'auto' ? 'Autosave' : 'Slot ' + dk) + ' deleted.'); break;
     case 'reorg': var rr = reorganize(); al.reorgOffer = false; show('overview'); announce(rr.msg); break;
